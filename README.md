@@ -1,4 +1,4 @@
-# Cell Culture Rate Prediction
+# Cell Culture Kinetics Prediction
 
 This project develops and evaluates a fully connected neural network for predicting cell growth, cell death, and recombinant protein production rates in a simulated bioprocess. Seven measured culture conditions are used as inputs, including temperature, pH, nutrient concentrations, metabolic byproducts, and viable cell density. A reproducible PyTorch workflow optimizes network architecture and training hyperparameters, evaluates predictive accuracy using cross-validation, and investigates the effects of individual model settings. An independently optimized polynomial regression model provides a simpler point of comparison. The project exports quantitative results and publication-ready figures, supporting informed decisions about model performance, computational efficiency, and possible improvements to bioprocess monitoring.
 
@@ -14,14 +14,12 @@ This project develops and evaluates a fully connected neural network for predict
 
 The project was developed and executed using the following Conda environment:
 
-| Software / Library | Version |
-|---|---:|
-| Python | 3.14.7 |
-| matplotlib | 3.11.0 |
-| numpy | 2.5.2 |
-| pandas | 3.0.5 |
-| scikit-learn | 1.9.0 |
-| torch | 2.13.0 |
+- Python 3.14.7
+- matplotlib 3.11.0
+- numpy 2.5.2
+- pandas 3.0.5
+- scikit-learn 1.9.0
+- torch 2.13.0
 
 PyTorch (`torch`) was installed through pip. These are the direct libraries used by the project, rather than every package listed in the Conda environment export.
 
@@ -283,3 +281,7 @@ To execute the full experiment from an empty results directory, run:
 ```bash
 python main.py
 ```
+
+## Conclusion
+
+This project demonstrates how a fully connected neural network can be developed, optimized, and evaluated for multi-output bioprocess prediction. The selected network achieved a lower overall cross-validated NRMSE than the optimized polynomial regression baseline, although the polynomial model required substantially less fitting time. The sensitivity experiments also showed that model performance depends on the choice of architecture, learning rate, batch size, and activation function, while some settings had only a modest effect within the tested ranges. These results support the use of neural networks as a promising predictive approach for the simulated dataset, but they do not establish performance on real production cultures. Further work should focus on independent experimental validation, uncertainty estimation, and testing the model under operating conditions outside the training data.
