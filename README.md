@@ -1,4 +1,4 @@
-# Cell Culture Rate Prediction
+# Deep Learning for Cell Growth Dynamics
 
 This project develops and evaluates a fully connected neural network for predicting cell growth, cell death, and recombinant protein production rates in a simulated bioprocess. Seven measured culture conditions are used as inputs, including temperature, pH, nutrient concentrations, metabolic byproducts, and viable cell density. A reproducible PyTorch workflow optimizes network architecture and training hyperparameters, evaluates predictive accuracy using cross-validation, and investigates the effects of individual model settings. An independently optimized polynomial regression model provides a simpler point of comparison. The project exports quantitative results and publication-ready figures, supporting informed decisions about model performance, computational efficiency, and possible improvements to bioprocess monitoring.
 
