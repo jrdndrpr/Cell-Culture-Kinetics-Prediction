@@ -68,6 +68,8 @@ def run_search(x, y, directory, smoke):
     best = frame.loc[frame.mean_nrmse.idxmin()]
     config = sf.config_from_row(best)
     print(f'BEST: {config}; mean validation NRMSE={best.mean_nrmse:.5f}', flush=True)
+    sf.plot_search_results(frame, FIGURES / 'hyperparameter_search.png'
+                           if not smoke else directory / 'hyperparameter_search.png')
     (directory / 'optimal_config.json').write_text(json.dumps(
         {**sf.serialize_config(config), 'epochs_search': 12 if smoke else SEARCH_EPOCHS,
          'epochs_cv': 12 if smoke else CV_EPOCHS,
@@ -84,9 +86,46 @@ def read_optimal(directory):
 
 
 def run_optimal_cv(x, y, config, directory, smoke):
+    """Evaluate each observation once and retain its out-of-fold prediction.
+
+    Older result folders may contain metrics and loss histories but not the
+    prediction-level data needed for a parity plot. In that case, rebuild all
+    four folds so the metrics, histories, and predictions come from the same
+    reproducible CV run rather than mixing partial runs.
+    """
     metrics_path = directory / 'optimal_4fold_metrics.csv'
     history_path = directory / 'optimal_4fold_loss.csv'
-    recorded = set(pd.read_csv(metrics_path).fold) if metrics_path.exists() else set()
+    predictions_path = directory / 'optimal_4fold_predictions.csv'
+    required_folds = {1, 2, 3, 4}
+    prediction_folds = set()
+    if predictions_path.exists():
+        try:
+            saved_predictions = pd.read_csv(predictions_path)
+            prediction_folds = set(saved_predictions.fold.astype(int))
+        except (ValueError, KeyError, pd.errors.EmptyDataError):
+            prediction_folds = set()
+
+    if not prediction_folds or not prediction_folds.issubset(required_folds):
+        # Older result folders have metrics/history but no prediction-level
+        # records. Rebuild these artifacts together on the first upgraded run.
+        for path in (metrics_path, history_path, predictions_path):
+            if path.exists():
+                path.unlink()
+        prediction_folds = set()
+    else:
+        # Resume safely after an interrupted run. Keep only metric/history rows
+        # for folds whose complete out-of-fold prediction rows were written.
+        if metrics_path.exists():
+            metrics = pd.read_csv(metrics_path)
+            metrics = metrics[metrics.fold.astype(int).isin(prediction_folds)]
+            metrics.to_csv(metrics_path, index=False)
+        if history_path.exists():
+            history = pd.read_csv(history_path)
+            history = history[history.fold.astype(int).isin(prediction_folds)]
+            history.to_csv(history_path, index=False)
+
+    recorded = set(pd.read_csv(metrics_path).fold.astype(int)) if metrics_path.exists() else set()
+    recorded &= prediction_folds
     kfold = KFold(n_splits=4, shuffle=True, random_state=SEED + 1)
     for fold, (train_outer, test_outer) in enumerate(kfold.split(x), 1):
         if fold in recorded:
@@ -95,7 +134,8 @@ def run_optimal_cv(x, y, config, directory, smoke):
         print(f'OPTIMAL CV fold {fold}/4', flush=True)
         model = new_model(config, 12 if smoke else CV_EPOCHS, SEED + fold, smoke)
         model.fit(x[train], y[train], x[valid], y[valid])
-        rmse, nrmse, mean = sf.score_predictions(y[test_outer], model.predict(x[test_outer]))
+        predicted = model.predict(x[test_outer])
+        rmse, nrmse, mean = sf.score_predictions(y[test_outer], predicted)
         append_csv(metrics_path, {'fold': fold, **sf.metrics_row(rmse, nrmse),
                                   'mean_nrmse': mean, 'fit_seconds': model.elapsed_seconds_,
                                   'best_epoch': model.best_epoch_,
@@ -103,8 +143,22 @@ def run_optimal_cv(x, y, config, directory, smoke):
                                   'converged': model.converged_})
         for hist in model.history_:
             append_csv(history_path, {'fold': fold, **hist})
-    sf.plot_cv_history(pd.read_csv(history_path), FIGURES / 'optimal_4fold_loss.png'
-                       if not smoke else directory / 'optimal_4fold_loss.png')
+
+        prediction_rows = pd.DataFrame({
+            'sample_index': test_outer,
+            'fold': fold,
+        })
+        for i, suffix in enumerate(('growth', 'death', 'production')):
+            prediction_rows[f'actual_{suffix}'] = y[test_outer, i]
+            prediction_rows[f'predicted_{suffix}'] = predicted[:, i]
+        prediction_rows.to_csv(predictions_path, index=False, mode='a',
+                               header=not predictions_path.exists())
+
+    history = pd.read_csv(history_path)
+    predictions = pd.read_csv(predictions_path)
+    output_dir = directory if smoke else FIGURES
+    sf.plot_cv_history(history, output_dir / 'optimal_4fold_loss.png')
+    sf.plot_actual_vs_predicted(predictions, output_dir / 'actual_vs_predicted.png')
 
 
 def run_sensitivity(x, y, optimal, directory, smoke):
@@ -235,7 +289,11 @@ def main():
     if args.phase in ('all', 'plots'):
         if args.phase == 'plots':
             run_optimal_cv(x, y, config, directory, args.mode == 'smoke')
-            # The previous call rebuilds the figure from cached histories.
+            # Rebuild visualizations from cached result tables without repeating
+            # the hyperparameter search, sensitivity fits, or polynomial fits.
+            search_frame = pd.read_csv(directory / 'search_results.csv')
+            sf.plot_search_results(search_frame, FIGURES / 'hyperparameter_search.png'
+                                   if args.mode == 'full' else directory / 'hyperparameter_search.png')
             frame = pd.read_csv(directory / 'sensitivity_summary.csv')
             sf.plot_sensitivity(frame, config, FIGURES / 'hyperparameter_sensitivity.png'
                                 if args.mode == 'full' else directory / 'hyperparameter_sensitivity.png')

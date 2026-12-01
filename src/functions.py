@@ -141,6 +141,77 @@ def plot_cv_history(loss_df, path):
     plt.close(fig)
 
 
+
+def plot_search_results(search_df, path):
+    """Plot all screened neural-network configurations by validation NRMSE."""
+    frame = search_df.copy()
+    frame = frame[np.isfinite(pd.to_numeric(frame['mean_nrmse'], errors='coerce'))].copy()
+    frame['mean_nrmse'] = pd.to_numeric(frame['mean_nrmse'])
+    if frame.empty:
+        raise ValueError('No finite hyperparameter-search results are available to plot')
+    frame = frame.sort_values('mean_nrmse', ascending=True).reset_index(drop=True)
+    labels = []
+    for _, row in frame.iterrows():
+        architecture = str(row['hidden_layers']).replace(' ', '')
+        labels.append(
+            f"#{int(row['candidate_id']):02d}  {architecture} | {row['activation']} | "
+            f"lr={row['learning_rate']:g} | batch={int(row['batch_size'])} | "
+            f"decay={row['weight_decay']:g}"
+        )
+    height = max(7.0, 0.34 * len(frame))
+    fig, ax = plt.subplots(figsize=(13, height))
+    y = np.arange(len(frame))
+    bars = ax.barh(y, frame['mean_nrmse'], height=0.72)
+    best = int(np.argmin(frame['mean_nrmse'].to_numpy()))
+    bars[best].set_edgecolor('black')
+    bars[best].set_linewidth(1.4)
+    ax.set_yticks(y, labels, fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlabel('Mean validation NRMSE (lower is better)')
+    ax.set_title(f'Neural-network hyperparameter search: {len(frame)} screened configurations')
+    ax.grid(axis='x', alpha=0.25)
+    ax.set_axisbelow(True)
+    for yi, value in zip(y, frame['mean_nrmse']):
+        ax.text(value, yi, f'  {value:.4f}', va='center', fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190, bbox_inches='tight')
+    plt.close(fig)
+
+
+def plot_actual_vs_predicted(predictions_df, path):
+    """Plot out-of-fold predictions from the four outer CV test folds."""
+    targets = [
+        ('growth', 'Specific growth rate', 'd⁻¹'),
+        ('death', 'Specific death rate', 'd⁻¹'),
+        ('production', 'Specific production rate', 'pg cell⁻¹ d⁻¹'),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5.2))
+    for ax, (suffix, label, unit) in zip(axes, targets):
+        actual = predictions_df[f'actual_{suffix}'].to_numpy(dtype=float)
+        predicted = predictions_df[f'predicted_{suffix}'].to_numpy(dtype=float)
+        rmse = float(np.sqrt(np.mean((actual - predicted) ** 2)))
+        low = float(min(actual.min(), predicted.min()))
+        high = float(max(actual.max(), predicted.max()))
+        padding = 0.04 * (high - low) if high > low else 1.0
+        limits = (low - padding, high + padding)
+        ax.scatter(actual, predicted, s=7, alpha=0.28, rasterized=True)
+        ax.plot(limits, limits, linestyle='--', linewidth=1.4, color='black',
+                label='Ideal prediction')
+        ax.set_xlim(limits)
+        ax.set_ylim(limits)
+        ax.set_aspect('equal', adjustable='box')
+        ax.set_title(f'{label}\nRMSE = {rmse:.4g} {unit}')
+        ax.set_xlabel(f'Actual ({unit})')
+        ax.set_ylabel(f'Predicted ({unit})')
+        ax.grid(alpha=0.2)
+        ax.legend(fontsize=8, loc='upper left')
+    fig.suptitle('Out-of-fold actual vs. predicted values (four-fold cross-validation)',
+                 fontsize=13)
+    fig.tight_layout()
+    fig.savefig(path, dpi=190, bbox_inches='tight')
+    plt.close(fig)
+
+
 def plot_sensitivity(summary_df, optimal, path):
     factors = ['hidden_layers', 'activation', 'learning_rate',
                'batch_size', 'weight_decay']

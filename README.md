@@ -95,7 +95,7 @@ Every candidate is fitted using the same 80/20 split and evaluated using the ari
 
 ### Cross-Validation and Hyperparameter Sensitivity
 
-The selected network is evaluated with four outer folds using independently fitted input and target scalers, model weights, and inner validation splits. The resulting per-fold RMSE, normalized RMSE, training duration, number of epochs, and convergence status are exported to `optimal_4fold_metrics.csv`. The complete training histories are saved in `optimal_4fold_loss.csv` and rendered as a two-by-two comparison of learning curves. Means and standard deviations across the four folds describe typical error and variability, rather than reporting only the best result from one random split.
+The selected network is evaluated with four outer folds using independently fitted input and target scalers, model weights, and inner validation splits. The resulting per-fold RMSE, normalized RMSE, training duration, number of epochs, and convergence status are exported to `optimal_4fold_metrics.csv`. The complete training histories are saved in `optimal_4fold_loss.csv` and rendered as a two-by-two comparison of learning curves. Predictions for every outer test fold are also retained in `optimal_4fold_predictions.csv`; each observation is therefore represented once by a prediction from a model that was not trained on it. These out-of-fold predictions support the actual-versus-predicted diagnostic. Means and standard deviations across the four folds describe typical error and variability, rather than reporting only the best result from one random split.
 
 Five controlled sensitivity experiments then vary one hyperparameter at a time while retaining the four other values from the selected model. Three outer folds are used for each configuration, with unchanged fold membership and repeatable random seeds. The architecture, learning rate, batch size, and weight-decay experiments each compare five levels, while all four requested activation functions are tested. Per-fold numerical results and summarized means and standard deviations are saved before plots are generated. Keeping these figures separate from training means that graphical changes never require repeating the neural-network fitting process.
 
@@ -103,7 +103,7 @@ Five controlled sensitivity experiments then vary one hyperparameter at a time w
 
 The comparison model is a scikit-learn polynomial regression pipeline containing input scaling, degree-one to degree-three polynomial feature generation, post-expansion feature scaling, and Ridge regression. Its polynomial degree and regularization strength are selected on the same 80/20 split used in the neural-network search, then evaluated using the same four outer folds as the network. The target scaler is learned only from the baseline's current training partition. This makes the evaluation procedures consistent and helps distinguish gains due to nonlinear neural-network representation from those achievable with a classical nonlinear regression model.
 
-The shared scoring function computes RMSE separately for every target in its original units. For NRMSE, RMSE is divided by the interquartile range of the corresponding held-out subset. The three normalized errors are averaged to form the single optimization objective; no target receives an arbitrary larger weight. CSV exports preserve the data needed to reproduce all reported figures, while deterministic NumPy, scikit-learn, DataLoader, and PyTorch seeds improve repeatability on CPU hardware. Identical seeds cannot guarantee bit-for-bit equality across every PyTorch version or machine, so small numerical differences should be expected in other environments.
+The shared scoring function computes RMSE separately for every target in its original units. For NRMSE, RMSE is divided by the interquartile range of the corresponding held-out subset. The three normalized errors are averaged to form the single optimization objective; no target receives an arbitrary larger weight. The plotting functions in `src/functions.py` create the ranked hyperparameter-search chart, four-fold learning curves, out-of-fold parity plots, sensitivity chart, and model-comparison chart from the exported CSV files. CSV exports preserve the data needed to reproduce all reported figures, while deterministic NumPy, scikit-learn, DataLoader, and PyTorch seeds improve repeatability on CPU hardware. Identical seeds cannot guarantee bit-for-bit equality across every PyTorch version or machine, so small numerical differences should be expected in other environments.
 
 ## Analysis
 
@@ -159,6 +159,10 @@ The five top-ranked configurations were:
 | 4 | `(64, 32)` | leakyrelu | 0.002 | 256 | 0.01 | 0.3768 |
 | 5 | `(64, 32)` | relu | 0.002 | 512 | 0.01 | 0.3773 |
 
+![Ranked validation NRMSE for all neural-network hyperparameter candidates](figures/hyperparameter_search.png)
+
+*Figure 1. All 24 screened neural-network configurations ranked by mean validation NRMSE. The configuration with the lowest validation error is the selected candidate; the full settings for each bar are included in the labels.*
+
 In the screening search, **23 of 24** candidates reached their epoch limit without satisfying the early-stopping criterion. That is an explicit limitation of this resource-conscious screen: differences of only a few thousandths of an NRMSE unit between candidates should not be interpreted as definitive, and a longer finalist search could change their ranking.
 
 Epoch counts were chosen in stages rather than setting the same costly limit for every experiment. The initial selection uses up to **90 epochs** per candidate, with early stopping after 18 epochs without a meaningful improvement once at least 35 epochs have elapsed. The final four-fold evaluation permits up to **260 epochs** because it is important to inspect whether the selected network continues to improve beyond the initial screening limit. The three-fold controlled sensitivity experiments permit up to **110 epochs** to balance comparable training quality with the substantial total number of fits. In every experiment, the best validation weights are retained, rather than arbitrarily using the final weights. These choices control cost while retaining longer final training. The exact best and executed epochs are exported for inspection.
@@ -175,17 +179,21 @@ The mean and standard deviation across the four test folds are:
 | Death rate | 0.00321 ± 0.00003 d⁻¹ | 0.2861 ± 0.0139 |
 | Production rate | 2.44152 ± 0.00494 pg cell⁻¹ d⁻¹ | 0.4603 ± 0.0055 |
 
-The average of the three per-target NRMSE values was **0.3804 ± 0.0064** across folds. Target-specific error is more informative than a single overall score: values for growth, death, and protein production can differ because each output has its own response surface, characteristic noise, and interquartile range. The raw RMSE retains the physical units, while NRMSE makes cross-target comparisons possible.
+The average of the three per-target NRMSE values was **0.3804 ± 0.0064** across folds. Target-specific error is more informative than a single overall score: values for growth, death, and protein production can differ because each output has its own response surface, characteristic noise, and interquartile range. The raw RMSE retains the physical units, while NRMSE makes cross-target comparisons possible. The original project tables did not retain row-level predictions, so the updated workflow creates them during the first plotting run.
+
+![Out-of-fold actual versus predicted values for the three target variables](figures/actual_vs_predicted.png)
+
+*Figure 2. Actual-versus-predicted values for growth, death, and production rates. Every point comes from an outer test fold that was excluded from that fold's model fitting; the dashed line represents perfect agreement. The corresponding values are stored in `tables/optimal_4fold_predictions.csv`.*
 
 ![Training and validation loss for four cross-validation folds](figures/optimal_4fold_loss.png)
 
-*Figure 1. Four separate neural-network fits, each showing standardized training loss, internal validation loss, and the epoch with the lowest validation loss. These are not the outer-fold test errors.*
+*Figure 3. Four separate neural-network fits, each showing standardized training loss, internal validation loss, and the epoch with the lowest validation loss. These are not the outer-fold test errors.*
 
 The recorded training schedules were fold 1: best epoch 126, stopped at 144; fold 2: best epoch 113, stopped at 131; fold 3: best epoch 168, stopped at 186; fold 4: best epoch 140, stopped at 158. All four runs stopped before the maximum number of epochs after their validation losses ceased making sustained improvements. This is evidence that the selected epoch budget was sufficient under the chosen validation-based stopping criterion; it is not proof of a global optimization minimum. The plotted loss values refer to mean squared error on standardized targets, so they are different from the normalized RMSE values reported above. Restoring the weights from each fold's lowest validation loss reduces the risk of using late-epoch overfitted weights.
 
 ### One-Factor-at-a-Time Hyperparameter Influence
 
-The experiments below change exactly one hyperparameter while keeping the other four at the selected baseline. For each option, the dataset is evaluated with the same three outer-fold partitions and model-development procedure. The table reports the arithmetic mean of three fold-level mean NRMSE values and the sample standard deviation. Lower is better. The data are also visualized as error bars in Figure 2. Because each analysis uses three folds instead of four, its numerical estimates are not expected to match the four-fold results exactly. Apparent differences smaller than fold-to-fold variation should not be treated as statistically significant.
+The experiments below change exactly one hyperparameter while keeping the other four at the selected baseline. For each option, the dataset is evaluated with the same three outer-fold partitions and model-development procedure. The table reports the arithmetic mean of three fold-level mean NRMSE values and the sample standard deviation. Lower is better. The data are also visualized as error bars in Figure 4. Because each analysis uses three folds instead of four, its numerical estimates are not expected to match the four-fold results exactly. Apparent differences smaller than fold-to-fold variation should not be treated as statistically significant.
 
 | Hyperparameter | Level | Mean NRMSE ± SD (three folds) |
 |---|---|---:|
@@ -216,7 +224,7 @@ The experiments below change exactly one hyperparameter while keeping the other 
 
 ![Individual hyperparameter sensitivity comparisons](figures/hyperparameter_sensitivity.png)
 
-*Figure 2. Average three-fold mean NRMSE with one standard deviation error bars, using the optimized configuration as the reference for each parameter.*
+*Figure 4. Average three-fold mean NRMSE with one standard deviation error bars, using the optimized configuration as the reference for each parameter.*
 
 **Network architecture.** The five architectures include the selected reference, two networks with fewer trainable parameters, and two with more parameters. A smaller network may underfit a complex biochemical response surface, whereas a larger network may capture nonlinear interactions but require longer training and more regularization. The comparison therefore tests model capacity rather than blindly favoring the largest architecture. The lowest measured mean NRMSE in this sweep was **0.3789** for `(128, 64)`; the highest was **0.3904** for `(16, 8)`. The reference setting had mean NRMSE 0.3793. Across this sweep, mean fit duration ranged from 13.56 seconds at `(32, 16)` to 15.52 seconds at `(256, 128)`, providing direct evidence for the computational tradeoff.
 
@@ -242,13 +250,13 @@ The cross-validated overall mean NRMSE was **0.3804** for the neural network and
 
 ![Comparison of neural-network and polynomial regression performance](figures/model_comparison.png)
 
-*Figure 3. Held-out NRMSE mean and standard deviation across four identical outer folds; lower bars indicate lower errors.*
+*Figure 5. Held-out NRMSE mean and standard deviation across four identical outer folds; lower bars indicate lower errors.*
 
 The average measured fit time per outer fold was **21.35 seconds** for the selected neural network and **0.07 seconds** for the polynomial baseline on the execution environment used here. These are per-fit measurements, not the total cost of model selection, and timings can change with CPU model, thread counts, and software versions. The network requires repeated mini-batch gradient updates across many epochs, while the polynomial pipeline estimates its coefficients using a regression solver after forming polynomial features. For this dataset and candidate space, the more elaborate PyTorch search and follow-up experiments also involve far more total model fits. Comparing predictive error against computation is therefore essential when considering deployment.
 
 ### Further Optimization and Limitations
 
-With more computational resources, the next step would be to search around the lowest-error regions in Figure 2: more logarithmically spaced learning rates, different network depths, and broader combinations of batch size and weight decay. The controlled experiments intentionally isolate one factor at a time; a larger follow-up search would examine interactions because, for example, the best learning rate often depends on batch size and activation. A staged random search or Bayesian optimization could allocate extra fits to promising combinations without covering an entire factorial design. Repeated cross-validation with different random seeds would help establish whether apparent advantages exceed variation from network initialization and data splitting.
+With more computational resources, the next step would be to search around the lowest-error regions in Figure 4: more logarithmically spaced learning rates, different network depths, and broader combinations of batch size and weight decay. The controlled experiments intentionally isolate one factor at a time; a larger follow-up search would examine interactions because, for example, the best learning rate often depends on batch size and activation. A staged random search or Bayesian optimization could allocate extra fits to promising combinations without covering an entire factorial design. Repeated cross-validation with different random seeds would help establish whether apparent advantages exceed variation from network initialization and data splitting.
 
 Another priority would be longer learning-curve experiments for any configuration whose validation error is still declining at the configured epoch limit. Training and validation errors should be inspected together to distinguish ongoing learning from overfitting. A learning-rate scheduler or longer training could help where validation loss still declines. If overfitting appears, stronger regularization or a smaller architecture could be tested. Repeated initializations or an ensemble might reduce variance, at additional computational cost.
 
@@ -263,6 +271,7 @@ All findings above are backed by exported CSV files:
 - `tables/search_results.csv` — 24 neural-network configurations.
 - `tables/optimal_4fold_metrics.csv` — four-fold test errors.
 - `tables/optimal_4fold_loss.csv` — complete learning curves.
+- `tables/optimal_4fold_predictions.csv` — actual values and out-of-fold predictions for all four test folds.
 - `tables/sensitivity_3fold_metrics.csv` — individual runs for every controlled setting.
 - `tables/sensitivity_summary.csv` — three-fold means and standard deviations.
 - `tables/polynomial_search.csv` — polynomial baseline tuning.
@@ -270,13 +279,13 @@ All findings above are backed by exported CSV files:
 - `tables/model_comparison.csv` — aligned model comparison.
 - `tables/optimal_config.json` — selected neural-network configuration.
 
-To regenerate the graphics without refitting existing models, run:
+To regenerate the graphics from the saved result tables, run:
 
 ```bash
 python main.py --phase plots
 ```
 
-To execute the full experiment from an empty results directory, run:
+If `tables/optimal_4fold_predictions.csv` does not yet exist (as in older project versions), this command reruns the four-fold neural-network evaluation once to create the out-of-fold predictions and refresh the associated metrics and learning curves. Subsequent plotting runs reuse the saved prediction table. To execute the full experiment from an empty results directory, run:
 
 ```bash
 python main.py
@@ -284,4 +293,4 @@ python main.py
 
 ## Conclusion
 
-This project demonstrates how a fully connected neural network can be developed, optimized, and evaluated for multi-output bioprocess prediction. The selected network achieved a lower overall cross-validated NRMSE than the optimized polynomial regression baseline, although the polynomial model required substantially less fitting time. The sensitivity experiments also showed that model performance depends on the choice of architecture, learning rate, batch size, and activation function, while some settings had only a modest effect within the tested ranges. These results support the use of neural networks as a promising predictive approach for the simulated dataset, but they do not establish performance on real production cultures. Further work should focus on independent experimental validation, uncertainty estimation, and testing the model under operating conditions outside the training data.
+This project demonstrates how a fully connected neural network can be developed, optimized, and evaluated for multi-output bioprocess prediction. The ranked search, four-fold learning curves, and out-of-fold actual-versus-predicted plots provide complementary views of model selection, training behaviour, and predictive performance. The selected network achieved a lower overall cross-validated NRMSE than the optimized polynomial regression baseline, although the polynomial model required substantially less fitting time. The sensitivity experiments also showed that model performance depends on the choice of architecture, learning rate, batch size, and activation function, while some settings had only a modest effect within the tested ranges. These results support the use of neural networks as a promising predictive approach for the simulated dataset, but they do not establish performance on real production cultures. Further work should focus on independent experimental validation, uncertainty estimation, and testing the model under operating conditions outside the training data.

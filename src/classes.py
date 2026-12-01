@@ -9,6 +9,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
+
 class FullyConnectedNeuralNetwork:
     """Train on scaled data; return predictions in the original target units.
 
