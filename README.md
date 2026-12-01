@@ -61,7 +61,7 @@ python main.py --phase plots
 
 For older result folders that do not contain row-level out-of-fold predictions, this plotting phase first rebuilds the four-fold evaluation so the actual-versus-predicted figure is based on genuine held-out predictions.
 
-The dataset is stored in `datasets/`, numerical outputs in `tables/`, and visualizations in `figures/`. See [`DATASET.md`](DATASET.md) for the dataset description and provenance status.
+The dataset is stored in `datasets/`, numerical outputs in `tables/`, and visualizations in `figures/`.
 
 ## Code Design
 
@@ -121,7 +121,7 @@ The shared scoring function computes RMSE separately for every target in its ori
 
 The simulation dataset contains 25,600 observations, seven predictors, and three response variables. It has no missing values or duplicate rows, so no imputation or record removal is necessary. However, the variable scales vary considerably. Viable cell density spans roughly 100,000 to 10 million cells/mL, while the specific death rate occupies a much smaller numerical interval. Standardizing both matrices within the relevant training fold is therefore essential for numerically stable learning and a loss that treats outputs more equally.
 
-Approximately 15.6% of the growth-rate values and 22.4% of the production-rate values are exactly zero, making the response distribution more complicated than a simple symmetric continuous variable and motivating nonlinear modeling without logarithmic target transformations. The dataset is simulated rather than collected from a production cell-culture process. Its originating publication, generator, and simulation assumptions are not identified in the files currently accompanying this repository; see `DATASET.md`. This makes it suitable for demonstrating and comparing regression workflows, but accuracy on these samples should not be interpreted as validated accuracy in an experimental bioreactor.
+Approximately 15.6% of the growth-rate values and 22.4% of the production-rate values are exactly zero, making the response distribution more complicated than a simple symmetric continuous variable and motivating nonlinear modeling without logarithmic target transformations. The dataset is simulated rather than collected from a production cell-culture process. Its originating publication, generator, and simulation assumptions are not identified in the files accompanying this repository. This makes it suitable for demonstrating and comparing regression workflows, but accuracy on these samples should not be interpreted as validated accuracy in an experimental bioreactor.
 
 The primary performance measures are root mean squared error (RMSE) and normalized RMSE (NRMSE). For target \(j\), RMSE is calculated as:
 
@@ -278,7 +278,7 @@ Production use would also require calibration, uncertainty estimates, interpreta
 
 ### Reproducible Figures and Data Tables
 
-All findings above are backed by exported CSV files. Dataset scope and the current provenance record are documented in [`DATASET.md`](DATASET.md).
+All findings above are backed by exported CSV files.
 
 - `tables/search_results.csv` — 24 neural-network configurations.
 - `tables/optimal_4fold_metrics.csv` — four-fold test errors.
