@@ -1,6 +1,6 @@
 # Cell Culture Kinetics Prediction
 
-This project develops and evaluates a fully connected neural network for predicting cell growth, cell death, and recombinant protein production rates in a simulated bioprocess. Seven measured culture conditions are used as inputs, including temperature, pH, nutrient concentrations, metabolic byproducts, and viable cell density. A reproducible PyTorch workflow optimizes network architecture and training hyperparameters, evaluates predictive accuracy using cross-validation, and investigates the effects of individual model settings. An independently optimized polynomial regression model provides a simpler point of comparison. The project exports quantitative results and publication-ready figures, supporting informed decisions about model performance, computational efficiency, and possible improvements to bioprocess monitoring.
+This project develops and evaluates a fully connected neural network for predicting cell growth, cell death, and recombinant protein production rates in a simulated bioprocess. Seven measured culture conditions are used as inputs, including temperature, pH, nutrient concentrations, metabolic byproducts, and viable cell density. A reproducible PyTorch workflow optimizes network architecture and training hyperparameters, evaluates predictive accuracy using cross-validation, and investigates the effects of individual model settings. An independently optimized polynomial regression model provides a simpler point of comparison. The project exports quantitative results and publication-ready figures, supporting informed decisions about model performance, computational efficiency, and possible improvements to bioprocess monitoring. The predicted specific growth and death rates describe competing contributions to viable-cell accumulation, while the specific product-formation rate describes cell-specific recombinant-protein productivity. Together, these rates provide a compact kinetic view of culture performance; they are not, by themselves, a complete dynamic bioreactor or final-titer model.
 
 ## Highlights
 
@@ -23,35 +23,45 @@ The project was developed and executed using the following Conda environment:
 
 PyTorch (`torch`) was installed through pip. These are the direct libraries used by the project, rather than every package listed in the Conda environment export.
 
-## Running the Project
+## Quick Start
 
-`main.py` is the only required entry point. From the project root, run:
+### 1. Set up the environment
+
+The project uses Python 3.14.7 and the pinned packages listed in `requirements.txt`. Create and activate a Conda environment, then install the dependencies:
 
 ```bash
-python main.py
+conda create -n cell-culture-kinetics python=3.14.7 -y
+conda activate cell-culture-kinetics
+pip install -r requirements.txt
 ```
 
-This executes the complete workflow, including hyperparameter optimization, cross-validation, sensitivity analysis, polynomial regression, and figure generation.
+### 2. Run the project
 
-A shorter integration test can be run using:
+From the repository root, run a short integration test first:
 
 ```bash
 python main.py --mode smoke
 ```
 
-Smoke-test outputs are written to `tables/smoke/` so they do not replace completed full-run results.
-
-Optional analysis stages can be executed independently:
+When the smoke test completes successfully, run the complete workflow:
 
 ```bash
-python main.py --phase search
-python main.py --phase cv
-python main.py --phase sensitivity
-python main.py --phase polynomial
+python main.py --mode full
+```
+
+The full run performs neural-network hyperparameter search, four-fold evaluation, sensitivity experiments, polynomial-baseline tuning, and figure generation. It can take substantially longer than the smoke test.
+
+### 3. Regenerate figures only
+
+If the result tables already exist, regenerate the plots without repeating the hyperparameter search, sensitivity fits, or polynomial fitting:
+
+```bash
 python main.py --phase plots
 ```
 
-The dataset is stored locally in `datasets/`. Numerical results are exported to `tables/`, while generated visualizations are saved in `figures/`.
+For older result folders that do not contain row-level out-of-fold predictions, this plotting phase first rebuilds the four-fold evaluation so the actual-versus-predicted figure is based on genuine held-out predictions.
+
+The dataset is stored in `datasets/`, numerical outputs in `tables/`, and visualizations in `figures/`. See [`DATASET.md`](DATASET.md) for the dataset description and provenance status.
 
 ## Code Design
 
@@ -111,7 +121,7 @@ The shared scoring function computes RMSE separately for every target in its ori
 
 The simulation dataset contains 25,600 observations, seven predictors, and three response variables. It has no missing values or duplicate rows, so no imputation or record removal is necessary. However, the variable scales vary considerably. Viable cell density spans roughly 100,000 to 10 million cells/mL, while the specific death rate occupies a much smaller numerical interval. Standardizing both matrices within the relevant training fold is therefore essential for numerically stable learning and a loss that treats outputs more equally.
 
-Approximately 15.6% of the growth-rate values and 22.4% of the production-rate values are exactly zero, making the response distribution more complicated than a simple symmetric continuous variable and motivating nonlinear modeling without logarithmic target transformations. The dataset is simulated rather than collected from a production cell-culture process. This makes it suitable for comparing regression methods, but accuracy on these samples should not be interpreted as validated accuracy in an experimental bioreactor.
+Approximately 15.6% of the growth-rate values and 22.4% of the production-rate values are exactly zero, making the response distribution more complicated than a simple symmetric continuous variable and motivating nonlinear modeling without logarithmic target transformations. The dataset is simulated rather than collected from a production cell-culture process. Its originating publication, generator, and simulation assumptions are not identified in the files currently accompanying this repository; see `DATASET.md`. This makes it suitable for demonstrating and comparing regression workflows, but accuracy on these samples should not be interpreted as validated accuracy in an experimental bioreactor.
 
 The primary performance measures are root mean squared error (RMSE) and normalized RMSE (NRMSE). For target \(j\), RMSE is calculated as:
 
@@ -179,7 +189,9 @@ The mean and standard deviation across the four test folds are:
 | Death rate | 0.00321 ± 0.00003 d⁻¹ | 0.2861 ± 0.0139 |
 | Production rate | 2.44152 ± 0.00494 pg cell⁻¹ d⁻¹ | 0.4603 ± 0.0055 |
 
-The average of the three per-target NRMSE values was **0.3804 ± 0.0064** across folds. Target-specific error is more informative than a single overall score: values for growth, death, and protein production can differ because each output has its own response surface, characteristic noise, and interquartile range. The raw RMSE retains the physical units, while NRMSE makes cross-target comparisons possible. The original project tables did not retain row-level predictions, so the updated workflow creates them during the first plotting run.
+The average of the three per-target NRMSE values was **0.3804 ± 0.0064** across folds. Target-specific error is more informative than a single overall score: values for growth, death, and protein production can differ because each output has its own response surface, characteristic noise, and interquartile range. The raw RMSE retains the physical units, while NRMSE makes cross-target comparisons possible.
+
+> **Evaluation limitation:** The four-fold results are cross-validation estimates on the simulated dataset, but they are not a fully independent estimate of final generalization. The hyperparameters were selected using an 80/20 holdout drawn from the same dataset that was later used for cross-validation. A nested cross-validation design or a separate untouched test dataset would provide a less biased final performance estimate. The original project tables did not retain row-level predictions, so the updated workflow creates them during the first plotting run.
 
 ![Out-of-fold actual versus predicted values for the three target variables](figures/actual_vs_predicted.png)
 
@@ -226,15 +238,15 @@ The experiments below change exactly one hyperparameter while keeping the other 
 
 *Figure 4. Average three-fold mean NRMSE with one standard deviation error bars, using the optimized configuration as the reference for each parameter.*
 
-**Network architecture.** The five architectures include the selected reference, two networks with fewer trainable parameters, and two with more parameters. A smaller network may underfit a complex biochemical response surface, whereas a larger network may capture nonlinear interactions but require longer training and more regularization. The comparison therefore tests model capacity rather than blindly favoring the largest architecture. The lowest measured mean NRMSE in this sweep was **0.3789** for `(128, 64)`; the highest was **0.3904** for `(16, 8)`. The reference setting had mean NRMSE 0.3793. Across this sweep, mean fit duration ranged from 13.56 seconds at `(32, 16)` to 15.52 seconds at `(256, 128)`, providing direct evidence for the computational tradeoff.
+**Network architecture.** Increasing capacity can capture more nonlinear interactions but may increase training cost. The lowest mean NRMSE was **0.3789** for `(128, 64)`, versus **0.3904** for `(16, 8)`; fit times ranged from 13.56 to 15.52 seconds across the tested architectures.
 
-**Activation function.** Sigmoid and tanh are smooth nonlinearities, but saturated regions can produce weak gradients. ReLU and LeakyReLU preserve stronger gradients for positive preactivations; LeakyReLU also retains a small slope for negative inputs. Comparisons therefore reflect both the representational form and how easily AdamW optimizes it. The lowest measured mean NRMSE in this sweep was **0.3793** for `sigmoid`; the highest was **0.3832** for `tanh`. The reference setting had mean NRMSE 0.3793.
+**Activation function.** Activation functions change both the network's nonlinear representation and optimization behaviour. `sigmoid` gave the lowest mean NRMSE (**0.3793**), while `tanh` gave the highest (**0.3832**); the reference result was 0.3793.
 
-**Learning rate.** The learning-rate sweep tests one-quarter, one-half, equal, twice, and four times the selected step size. Very small learning rates may leave training unfinished in a fixed epoch budget, while excessively high rates may oscillate or fail to settle. The lowest observed cross-validation error is the relevant criterion, rather than the fastest apparent decrease in training loss alone. The lowest measured mean NRMSE in this sweep was **0.3782** for `0.004`; the highest was **0.3942** for `0.0005`. The reference setting had mean NRMSE 0.3793.
+**Learning rate.** A small step size can slow convergence, while an excessive one can destabilize training. The lowest mean NRMSE was **0.3782** at `0.004`; the highest was **0.3942** at `0.0005`, compared with 0.3793 for the reference.
 
-**Batch size.** Batch size controls how often weights are updated per epoch and how noisy individual gradient estimates are. Smaller batches can improve exploration but impose more frequent Python and optimizer overhead. Larger batches are computationally efficient yet perform fewer optimizer updates during a fixed number of epochs, which can influence observed convergence. The lowest measured mean NRMSE in this sweep was **0.3784** for `64`; the highest was **0.3862** for `512`. The reference setting had mean NRMSE 0.3793. Across this sweep, mean fit duration ranged from 8.98 seconds at `512` to 28.89 seconds at `32`, providing direct evidence for the computational tradeoff.
+**Batch size.** Smaller batches require more updates and time, while larger batches reduce update frequency. Batch size `64` gave the lowest mean NRMSE (**0.3784**) and `512` the highest (**0.3862**); fit time ranged from 8.98 to 28.89 seconds.
 
-**Weight decay.** Weight decay pulls model weights toward zero in the AdamW update and can help limit overfitting. However, excessive decay may suppress important nonlinear effects, while almost no penalty may permit larger fitted weights than necessary. The measured influence must be interpreted jointly with the learning rate and number of updates even though only decay was changed in this controlled sweep. The lowest measured mean NRMSE in this sweep was **0.3793** for `0.0`; the highest was **0.3802** for `0.01`. The reference setting had mean NRMSE 0.3793.
+**Weight decay.** Weight decay regularizes model weights, but excessive values can suppress useful relationships. Performance changed little across the tested range: mean NRMSE was **0.3793** at `0.0` and **0.3802** at `0.01`.
 
 ### Comparison with Optimized Polynomial Regression
 
@@ -256,17 +268,17 @@ The average measured fit time per outer fold was **21.35 seconds** for the selec
 
 ### Further Optimization and Limitations
 
-With more computational resources, the next step would be to search around the lowest-error regions in Figure 4: more logarithmically spaced learning rates, different network depths, and broader combinations of batch size and weight decay. The controlled experiments intentionally isolate one factor at a time; a larger follow-up search would examine interactions because, for example, the best learning rate often depends on batch size and activation. A staged random search or Bayesian optimization could allocate extra fits to promising combinations without covering an entire factorial design. Repeated cross-validation with different random seeds would help establish whether apparent advantages exceed variation from network initialization and data splitting.
+A useful next step is a broader search around the strongest regions in Figure 4, including interactions between learning rate, batch size, and activation. Random or Bayesian search could explore these combinations efficiently. Repeated cross-validation with different seeds would help quantify sensitivity to initialization and data splitting.
 
-Another priority would be longer learning-curve experiments for any configuration whose validation error is still declining at the configured epoch limit. Training and validation errors should be inspected together to distinguish ongoing learning from overfitting. A learning-rate scheduler or longer training could help where validation loss still declines. If overfitting appears, stronger regularization or a smaller architecture could be tested. Repeated initializations or an ensemble might reduce variance, at additional computational cost.
+Configurations whose validation loss is still declining at the epoch limit warrant longer runs. Learning-rate scheduling, stronger regularization, or repeated initializations could also be tested if convergence or variance remains a concern.
 
 Because the final regression layer is linear, predictions can in principle be negative even though the simulated rates are nonnegative; a future implementation could test nonnegative constraints or post-processing and evaluate their effect on error and calibration. More rigorous assessment would reserve a final untouched test dataset or use nested cross-validation: hyperparameters would be selected only within each outer training partition, then evaluated on observations excluded from the entire selection procedure. Here, the reported four-fold values are useful model-comparison estimates but are not a fully independent final-test estimate because hyperparameters were screened on a holdout from the same overall dataset. The data are simulated, and their observations may not represent independent operational batches or realistic process drift. A future experimental study should test model transfer to new batches, new equipment, and operating ranges not represented in training. Biochemical plausibility and performance near limits such as nutrient exhaustion are as important as low average error.
 
-Production use would require calibration, uncertainty estimation, interpretation, and safeguards for out-of-domain inputs. Target-specific models or a weighted multi-output loss could prioritize the most important rate. Profiling and hardware acceleration could support further optimization. Overall, preprocessing, held-out evaluation, and reproducible computational budgets are more defensible than assuming a single architecture is universally best.
+Production use would also require calibration, uncertainty estimates, interpretation, and safeguards for out-of-domain inputs. Target-specific models or weighted losses could prioritize critical rates. These steps are more important than assuming one architecture is universally best.
 
 ### Reproducible Figures and Data Tables
 
-All findings above are backed by exported CSV files:
+All findings above are backed by exported CSV files. Dataset scope and the current provenance record are documented in [`DATASET.md`](DATASET.md).
 
 - `tables/search_results.csv` — 24 neural-network configurations.
 - `tables/optimal_4fold_metrics.csv` — four-fold test errors.
