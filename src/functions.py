@@ -167,7 +167,7 @@ def plot_search_results(search_df, path):
     bars[best].set_linewidth(1.4)
     ax.set_yticks(y, labels, fontsize=8)
     ax.invert_yaxis()
-    ax.set_xlabel('Mean validation NRMSE (lower is better)')
+    ax.set_xlabel('Mean validation NRMSE')
     ax.set_title(f'Neural-network hyperparameter search: {len(frame)} screened configurations')
     ax.grid(axis='x', alpha=0.25)
     ax.set_axisbelow(True)
